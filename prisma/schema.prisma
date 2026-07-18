@@ -1,0 +1,125 @@
+// Wardrobe Manager — database schema
+//
+// SQLite is used for local development. To switch to PostgreSQL later,
+// change `provider` to "postgresql" and update DATABASE_URL in .env —
+// the schema itself is provider-agnostic (string-backed enums, no
+// SQLite-specific types).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  icon      String? // lucide-react icon name
+  isDefault Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  items ClothingItem[]
+}
+
+model ClothingItem {
+  id         String    @id @default(cuid())
+  name       String
+  categoryId String
+  category   Category  @relation(fields: [categoryId], references: [id])
+
+  // Basic information
+  brand         String?
+  color         String?
+  size          String?
+  fabric        String?
+  purchaseDate  DateTime?
+  purchasePrice Float?
+  store         String?
+  notes         String?
+
+  // Condition / fit / laundry — string-backed enums so custom values
+  // added in Settings keep working without a migration.
+  status        String @default("GOOD") // NEW | EXCELLENT | GOOD | DAILY_WEAR | OLD | NEEDS_REPAIR | DONATE | DISCARD
+  fit           String @default("PERFECT") // PERFECT | SLIGHTLY_TIGHT | TIGHT | LOOSE | OVERSIZED
+  laundryStatus String @default("CLEAN") // CLEAN | DIRTY | IN_BASKET | WASHING | DRYING | IRONED
+  storage       String @default("HOSTEL_CUPBOARD") // HOSTEL_CUPBOARD | SUITCASE | HOME | LAUNDRY_BAG
+
+  // Wear tracking
+  wearCount    Int       @default(0)
+  lastWornAt   DateTime?
+  lastWashedAt DateTime?
+  washCount    Int       @default(0)
+
+  // Damage tracking — JSON array of damage tags
+  // e.g. ["STAINS", "MISSING_BUTTON"]
+  damages String @default("[]")
+
+  isFavorite Boolean @default(false)
+  isArchived Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  images      ItemImage[]
+  laundryLogs LaundryLog[]
+  wearLogs    WearLog[]
+
+  @@index([categoryId])
+  @@index([laundryStatus])
+  @@index([status])
+}
+
+model ItemImage {
+  id        String       @id @default(cuid())
+  itemId    String
+  item      ClothingItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  url       String
+  createdAt DateTime     @default(now())
+
+  @@index([itemId])
+}
+
+// One row per laundry state transition — powers laundry history.
+model LaundryLog {
+  id        String       @id @default(cuid())
+  itemId    String
+  item      ClothingItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  action    String // TO_BASKET | WASHING | WASHED | DRYING | FOLDED | IRONED | BACK_IN_WARDROBE
+  createdAt DateTime     @default(now())
+
+  @@index([itemId])
+  @@index([createdAt])
+}
+
+// One row per wear — powers wear-frequency analytics.
+model WearLog {
+  id       String       @id @default(cuid())
+  itemId   String
+  item     ClothingItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  wornAt   DateTime     @default(now())
+
+  @@index([itemId])
+  @@index([wornAt])
+}
+
+model WishlistItem {
+  id             String   @id @default(cuid())
+  name           String
+  estimatedPrice Float?
+  priority       String   @default("MEDIUM") // HIGH | MEDIUM | LOW
+  reason         String?
+  purchased      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// Simple key/value store for user preferences and customized
+// enum values (custom statuses, currency, etc.).
+model Setting {
+  key   String @id
+  value String
+}
